@@ -53,6 +53,7 @@
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
+#fx { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 10; }
 html, body { margin: 0; }
 body {
   background: var(--bg); color: var(--ink); font-family: var(--font-body);
@@ -163,7 +164,7 @@ button {
   </form>
 </main>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/canvas-confetti/1.9.3/confetti.browser.min.js"></script>
+<canvas id="fx" aria-hidden="true"></canvas>
 <script>
 (function () {
   // ===== 여기만 고치세요 (날짜는 "YYYY-MM-DD") =====
@@ -270,14 +271,45 @@ button {
   // confetti: once on open, then every 10 seconds while the page is on screen
   var calm = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
   var COLORS = ["#ffd44d", "#1f7a6d", "#5cc4b3", "#ff8fa3", "#2f4a63", "#ffffff"];
+  var fx = $("fx"), ctx = fx.getContext && fx.getContext("2d"), bits = [], running = false;
+  function fit() {
+    var r = window.devicePixelRatio || 1;
+    fx.width = innerWidth * r; fx.height = innerHeight * r;
+    ctx.setTransform(r, 0, 0, r, 0, 0);
+  }
+  // one burst: n paper bits from (x, y) as screen fractions, aimed at angle (deg, 90 = up) +- spread/2
+  function burst(n, x, y, angle, spread, speed) {
+    for (var i = 0; i < n; i++) {
+      var a = (angle + (Math.random() - 0.5) * spread) * Math.PI / 180;
+      var v = speed * (0.5 + Math.random() * 0.6);
+      bits.push({ x: x * innerWidth, y: y * innerHeight, vx: Math.cos(a) * v, vy: -Math.sin(a) * v,
+        w: 6 + Math.random() * 6, h: 4 + Math.random() * 4, rot: Math.random() * 6.28,
+        vr: (Math.random() - 0.5) * 0.3, flip: Math.random() * 6.28,
+        c: COLORS[(Math.random() * COLORS.length) | 0], life: 0 });
+    }
+    if (!running) { running = true; requestAnimationFrame(tick); }
+  }
+  function tick() {
+    ctx.clearRect(0, 0, innerWidth, innerHeight);
+    bits = bits.filter(function (b) { return b.y < innerHeight + 20 && b.life < 420; });
+    bits.forEach(function (b) {
+      b.life++; b.vx *= 0.985; b.vy = b.vy * 0.985 + 0.22; b.x += b.vx; b.y += b.vy;
+      b.rot += b.vr; b.flip += 0.12;
+      ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(b.rot); ctx.scale(1, Math.cos(b.flip));
+      ctx.globalAlpha = b.life > 360 ? (420 - b.life) / 60 : 1;
+      ctx.fillStyle = b.c; ctx.fillRect(-b.w / 2, -b.h / 2, b.w, b.h); ctx.restore();
+    });
+    if (bits.length) requestAnimationFrame(tick); else running = false;
+  }
   function pop() {
-    if (calm || document.hidden || typeof confetti !== "function") return;
-    confetti({ particleCount: 110, spread: 90, startVelocity: 42, origin: { x: 0.5, y: 0.3 }, colors: COLORS });
+    if (calm || document.hidden || !ctx) return;
+    burst(110, 0.5, 0.3, 90, 100, 16);
     setTimeout(function () {
-      confetti({ particleCount: 50, angle: 60, spread: 60, origin: { x: 0, y: 0.6 }, colors: COLORS });
-      confetti({ particleCount: 50, angle: 120, spread: 60, origin: { x: 1, y: 0.6 }, colors: COLORS });
+      burst(50, 0, 0.65, 60, 50, 17);
+      burst(50, 1, 0.65, 120, 50, 17);
     }, 250);
   }
+  if (ctx) { fit(); addEventListener("resize", fit); }
   setTimeout(pop, 400);
   setInterval(pop, 10000);
 })();

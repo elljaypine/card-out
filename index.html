@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>육아휴직 카드 디데이</title>
+<meta name="claude:search" content="육아휴직 시작일까지 남은 날을 세는 디데이 카운터입니다. 날짜를 넣으면 남은 날, 남은 출근일(주말·공휴일 제외), 주 수를 보여 주고, 날이 다가올수록 카드가 지갑에서 조금씩 올라옵니다. 휴직 기간 카운터, D-day 위젯, 카운트다운 앱과 비슷합니다.">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/static/pretendard.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jua&display=swap">
+<style>
+:root {
+  /* layout: one column — wallet with rising card on top, numbers below, settings at the bottom */
+  --bg: #eef3f7;
+  --ink: #1d2b3a;
+  --muted: #5d6c7b;
+  --surface: #ffffff;
+  --line: #d5dee6;
+  --wallet: #2f4a63;
+  --wallet-edge: #3d5d7a;
+  --card: #ffd44d;
+  --card-ink: #3b2e00;
+  --accent: #1f7a6d;
+  --font-display: "Jua", "Pretendard", system-ui, sans-serif;
+  --font-body: "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #121a22; --ink: #e8eef4; --muted: #9aaab9; --surface: #1b2631; --line: #2c3a48;
+    --wallet: #3a5876; --wallet-edge: #4c6f91; --card: #f5c83b; --card-ink: #2f2400; --accent: #5cc4b3;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #121a22; --ink: #e8eef4; --muted: #9aaab9; --surface: #1b2631; --line: #2c3a48;
+  --wallet: #3a5876; --wallet-edge: #4c6f91; --card: #f5c83b; --card-ink: #2f2400; --accent: #5cc4b3;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  background: var(--bg); color: var(--ink); font-family: var(--font-body);
+  line-height: 1.5; padding: 24px 16px 48px;
+}
+main { max-width: 440px; margin: 0 auto; display: grid; gap: 20px; }
+
+/* wallet + card */
+.stage { position: relative; height: 270px; display: flex; justify-content: center; align-items: flex-end; }
+.card {
+  position: absolute; left: 50%; bottom: 40px; width: 250px; height: 158px;
+  margin-left: -125px; border-radius: 14px; background: var(--card); color: var(--card-ink);
+  padding: 14px 18px; display: grid; grid-template-rows: auto 1fr auto;
+  box-shadow: 0 6px 18px rgba(0,0,0,.18);
+  transform: translateY(var(--rise, 0px)) rotate(var(--tilt, 0deg));
+  transition: transform .9s cubic-bezier(.2,.8,.2,1);
+}
+.card .label { font-family: var(--font-display); font-size: 22px; letter-spacing: .5px; }
+.card .chip { width: 34px; height: 26px; border-radius: 5px; background: rgba(0,0,0,.14); margin-top: 6px; }
+.card .meta { display: flex; justify-content: space-between; font-size: 13px; font-variant-numeric: tabular-nums; font-weight: 600; }
+.wallet {
+  position: relative; width: 300px; height: 130px; border-radius: 16px 16px 22px 22px;
+  background: var(--wallet); border-top: 6px solid var(--wallet-edge); z-index: 2;
+  display: flex; align-items: flex-end; justify-content: center; padding-bottom: 16px;
+  color: #fff; font-size: 13px; opacity: .97;
+}
+.wallet span { opacity: .8; }
+
+/* numbers */
+.hero { text-align: center; display: grid; gap: 2px; }
+.dday { font-family: var(--font-display); font-size: 72px; line-height: 1; font-variant-numeric: tabular-nums; }
+.sub { color: var(--muted); font-size: 15px; text-wrap: balance; }
+.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.stat { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 12px 10px; text-align: center; }
+.stat b { display: block; font-size: 24px; font-variant-numeric: tabular-nums; }
+.stat small { color: var(--muted); font-size: 12px; }
+.bar { height: 10px; background: var(--line); border-radius: 99px; overflow: hidden; }
+.bar i { display: block; height: 100%; width: 0; background: var(--accent); border-radius: 99px; transition: width .9s; }
+.barlabel { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-top: 6px; font-variant-numeric: tabular-nums; }
+
+/* settings */
+form { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 16px; display: grid; gap: 12px; }
+form h2 { margin: 0; font-size: 15px; }
+.row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
+input {
+  font: inherit; font-size: 15px; color: var(--ink); background: var(--bg);
+  border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; min-width: 0;
+}
+input:focus-visible, button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+button {
+  font: inherit; font-weight: 700; border: 0; border-radius: 10px; padding: 10px;
+  background: var(--accent); color: #fff; cursor: pointer;
+}
+.note { font-size: 12px; color: var(--muted); margin: 0; }
+.example { display: inline-block; font-size: 12px; padding: 2px 8px; border-radius: 99px; background: var(--card); color: var(--card-ink); font-weight: 700; }
+
+.party .card { animation: wiggle 1.2s ease-in-out infinite; }
+@keyframes wiggle { 0%,100% { transform: translateY(var(--rise)) rotate(-4deg); } 50% { transform: translateY(var(--rise)) rotate(4deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .card, .bar i { transition: none; }
+  .party .card { animation: none; }
+}
+@media (max-width: 400px) {
+  .dday { font-size: 60px; }
+  .wallet { width: 270px; }
+}
+</style>
+</head>
+<body>
+<main id="app">
+  <div class="stage" aria-hidden="true">
+    <div class="card" id="card">
+      <div class="label">육아휴직 카드</div>
+      <div class="chip"></div>
+      <div class="meta"><span id="cardName">MOM · DAD</span><span id="cardDate">--.--</span></div>
+    </div>
+    <div class="wallet"><span id="walletText">카드가 조금씩 올라와요</span></div>
+  </div>
+
+  <section class="hero" aria-live="polite">
+    <div class="dday" id="dday">D-?</div>
+    <div class="sub" id="sub">휴직 시작일을 넣어 주세요</div>
+  </section>
+
+  <section class="stats">
+    <div class="stat"><b id="workdays">-</b><small>남은 출근일</small></div>
+    <div class="stat"><b id="weeks">-</b><small>남은 주</small></div>
+    <div class="stat"><b id="weekends">-</b><small>남은 주말</small></div>
+  </section>
+
+  <section>
+    <div class="bar"><i id="barFill"></i></div>
+    <div class="barlabel"><span id="barFrom">세기 시작</span><span id="barPct">0%</span><span id="barTo">휴직</span></div>
+  </section>
+
+  <form id="form">
+    <h2>내 날짜 <span class="example" id="exampleTag">예시 날짜</span></h2>
+    <div class="row">
+      <label for="start">휴직 시작일<input type="date" id="start" required></label>
+      <label for="end">복직일 (선택)<input type="date" id="end"></label>
+    </div>
+    <div class="row">
+      <label for="from">세기 시작한 날<input type="date" id="from"></label>
+      <label for="name">카드 이름 (선택)<input type="text" id="name" maxlength="14" placeholder="MOM · DAD"></label>
+    </div>
+    <button type="submit">저장</button>
+    <p class="note">날짜는 이 브라우저에만 저장돼요. 다른 기기에서는 다시 넣어야 해요. 남은 출근일은 시작일 전날까지의 평일에서 2026~2027년 공휴일(대체공휴일 포함)을 뺀 수이고, 회사 휴무·연차는 반영하지 않아요.</p>
+  </form>
+</main>
+
+<script>
+(function () {
+  // ===== 여기만 고치세요 (날짜는 "YYYY-MM-DD") =====
+  var MY = {
+    start: "",            // 휴직 시작일, 예: "2027-03-02"
+    end: "",              // 복직일 (없으면 비워 두기)
+    from: "2026-12-11",   // 세기 시작한 날 (진행 막대의 0%)
+    name: ""              // 카드 이름, 예: "엄마"
+  };
+  // ================================================
+  var KEY = "leave-dday-v1";
+  // 2026-12 ~ 2027 Korean public holidays incl. substitute holidays (weekdays matter only)
+  var HOLIDAYS = ["2026-12-25","2027-01-01","2027-02-06","2027-02-07","2027-02-08","2027-02-09",
+    "2027-03-01","2027-05-05","2027-05-13","2027-06-06","2027-08-15","2027-08-16",
+    "2027-09-14","2027-09-15","2027-09-16","2027-10-03","2027-10-04","2027-10-09","2027-10-11",
+    "2027-12-25","2027-12-27"];
+  var $ = function (id) { return document.getElementById(id); };
+
+  function load() { try { return JSON.parse(localStorage.getItem(KEY)) || null; } catch (e) { return null; } }
+  function save(s) { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) {} }
+  function parse(s) { if (!s) return null; var p = s.split("-"); return new Date(+p[0], p[1] - 1, +p[2]); }
+  function iso(d) { return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
+  function today() { var n = new Date(); return new Date(n.getFullYear(), n.getMonth(), n.getDate()); }
+  function days(a, b) { return Math.round((b - a) / 86400000); }
+  function md(d) { return (d.getMonth() + 1) + "." + String(d.getDate()).padStart(2, "0"); }
+
+  function counts(from, to) { // [from, to) exclusive of leave start day
+    var work = 0, sats = 0;
+    for (var d = new Date(from); d < to; d.setDate(d.getDate() + 1)) {
+      var w = d.getDay();
+      if (w === 6) sats++;
+      if (w !== 0 && w !== 6 && HOLIDAYS.indexOf(iso(d)) < 0) work++;
+    }
+    return { work: work, weekends: sats };
+  }
+
+  var saved = load();
+  var isExample = !saved && !MY.start;
+  var t0 = today();
+  var state = saved || (MY.start ? { start: MY.start, end: MY.end, from: MY.from || iso(t0), name: MY.name } : {
+    start: iso(new Date(t0.getFullYear(), t0.getMonth() + 3, 1)),
+    end: "", from: iso(t0), name: ""
+  });
+
+  function render() {
+    var t = today(), start = parse(state.start), end = parse(state.end), from = parse(state.from) || t;
+    $("exampleTag").hidden = !isExample;
+    $("cardName").textContent = state.name || "MOM · DAD";
+    $("cardDate").textContent = start ? md(start) : "--.--";
+    document.getElementById("app").classList.remove("party");
+    if (!start) return;
+
+    var left = days(t, start);
+    var total = Math.max(1, days(from, start));
+    var pct = Math.min(100, Math.max(0, Math.round((1 - left / total) * 100)));
+
+    if (left > 0) {
+      var c = counts(t, start);
+      $("dday").textContent = "D-" + left;
+      $("sub").textContent = start.getFullYear() + "년 " + (start.getMonth() + 1) + "월 " + start.getDate() + "일에 카드 꺼내요";
+      $("workdays").textContent = c.work;
+      $("weeks").textContent = (left / 7).toFixed(1);
+      $("weekends").textContent = c.weekends;
+      $("walletText").textContent = pct < 30 ? "아직 지갑 깊숙이" : pct < 70 ? "절반쯤 올라왔어요" : "거의 다 나왔어요";
+    } else {
+      document.getElementById("app").classList.add("party");
+      pct = 100;
+      $("dday").textContent = left === 0 ? "D-DAY" : "D+" + (-left);
+      $("workdays").textContent = 0; $("weekends").textContent = 0; $("weeks").textContent = 0;
+      if (end && t < end) {
+        $("sub").textContent = "휴직 " + (-left + 1) + "일째 · 복직까지 " + days(t, end) + "일";
+      } else if (end) {
+        $("sub").textContent = "복직했어요. 휴직 기간 " + days(start, end) + "일";
+      } else {
+        $("sub").textContent = left === 0 ? "오늘 카드 꺼내는 날!" : "휴직 " + (-left + 1) + "일째";
+      }
+      $("walletText").textContent = "카드 사용 중";
+    }
+    $("barFill").style.width = pct + "%";
+    $("barPct").textContent = pct + "%";
+    $("barFrom").textContent = md(from) + " 시작";
+    $("barTo").textContent = md(start) + " 휴직";
+    // card rises out of wallet: 0% shows the top sliver, 100% fully out
+    var rise = -(20 + pct * 1.25);
+    $("card").style.setProperty("--rise", rise + "px");
+    $("card").style.setProperty("--tilt", (pct >= 100 ? -4 : 0) + "deg");
+  }
+
+  $("start").value = state.start; $("end").value = state.end;
+  $("from").value = state.from; $("name").value = state.name;
+
+  $("form").addEventListener("submit", function (e) {
+    e.preventDefault();
+    state = { start: $("start").value, end: $("end").value, from: $("from").value || iso(today()), name: $("name").value.trim() };
+    isExample = false;
+    save(state);
+    render();
+  });
+
+  render();
+  setInterval(render, 60000);
+})();
+</script>
+</body>
+</html>
